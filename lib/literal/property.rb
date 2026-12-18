@@ -177,14 +177,14 @@ class Literal::Property
 		Literal.check(value, @type) { |c| c.fill_receiver(receiver:, method: "#initialize", label: param) }
 	end
 
+	# attr_reader rather than a def: Ruby and YJIT read the ivar directly
+	# instead of making a method call.
 	def generate_reader_method(buffer = +"")
 		buffer <<
 			(@reader ? @reader.name : "public") <<
-			" def " <<
+			" attr_reader :" <<
 			@name.name <<
-			"\n  value = @" <<
-			@name.name <<
-			"\n  value\nend\n"
+			"\n"
 	end
 
 	def generate_writer_method(buffer = +"", checked: false)
@@ -205,7 +205,7 @@ class Literal::Property
 			buffer << "  value = __property__.apply_seal(value)\n"
 		end
 
-		buffer << "  __property__.check_writer(self, value)\n"
+		buffer << "  __property__.check_writer(self, value) unless __property__.type === value\n"
 
 		if checked
 			# Judged before it is written, against the prospective value standing
@@ -279,7 +279,8 @@ class Literal::Property
 			buffer << "  " << local << " = " << property_local << ".apply_seal(" << local << ")\n"
 		end
 
-		buffer << "  " << property_local << ".check_initializer(self, " << local << ")\n"
+		# The match is tested inline; check_initializer only runs to raise.
+		buffer << "  " << property_local << ".check_initializer(self, " << local << ") unless " << property_local << ".type === " << local << "\n"
 		buffer << "  @" << @name.name << " = " << local << "\n"
 	end
 end
