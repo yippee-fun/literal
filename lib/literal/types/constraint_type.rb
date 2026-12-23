@@ -50,7 +50,7 @@ class Literal::Types::ConstraintType
 		# Two call sites, so each caches the one === it calls; in a loop they
 		# share a site, and every call misses.
 		return !!(@first === value && @second === value) if @pair
-		return single_match?(value) if @single
+		return @first === value && property_match?(@property_name, @property_type, value) if @single
 
 		object_constraints = @object_constraints
 
@@ -65,13 +65,7 @@ class Literal::Types::ConstraintType
 		i, len = 0, properties.size
 		while i < len
 			name, type = properties[i]
-
-			begin
-				return false unless type === value.public_send(name)
-			rescue NoMethodError => e
-				raise unless e.name == name && e.receiver == value
-				return false
-			end
+			return false unless property_match?(name, type, value)
 
 			i += 1
 		end
@@ -79,10 +73,12 @@ class Literal::Types::ConstraintType
 		true
 	end
 
-	private def single_match?(value)
-		@first === value && !!(@property_type === value.public_send(@property_name))
+	# Apart from ===, and with no `return`: on Ruby 4.1, one inside a method with
+	# a rescue clause allocates.
+	private def property_match?(name, type, value)
+		!!(type === value.public_send(name))
 	rescue NoMethodError => e
-		raise unless e.name == @property_name && e.receiver == value
+		raise unless e.name == name && e.receiver == value
 		false
 	end
 

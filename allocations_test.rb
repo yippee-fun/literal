@@ -114,6 +114,9 @@ assert_resolve_allocations(_TaggedUnion(string: String, integer: Integer), 1) =>
 recursive_union = _Union(nil, _Array(_Deferred { recursive_union }))
 assert_allocations(recursive_union, [[], [nil]]) => 0
 
+assert_allocations(_String(length: 1..3), "abcdef") => 0
+assert_allocations(_String(length: 1..3, empty?: false), "abcdef") => 0
+
 assert_allocations(_Void, nil) => 0
 
 class SignedAllocations
