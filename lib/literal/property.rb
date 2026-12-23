@@ -14,6 +14,19 @@ class Literal::Property
 
 	include Comparable
 
+	# Core classes generated code can name outright, saving the lookup of the
+	# property and its type on every check. Only these, whose constants nobody
+	# reassigns.
+	CORE_TYPES = {
+		::Array => "::Array",
+		::Float => "::Float",
+		::Hash => "::Hash",
+		::Integer => "::Integer",
+		::String => "::String",
+		::Symbol => "::Symbol",
+		::Time => "::Time",
+	}.compare_by_identity.freeze
+
 	# Whether a generated parameter keeps its name's encoding. TruffleRuby reads
 	# all code as UTF-8, so there a name in another encoding can't be one.
 	NAMES_KEEP_ENCODING = Module.new.module_eval(<<~RUBY.encode(Encoding::ISO_8859_1), __FILE__, __LINE__ + 1)
@@ -177,6 +190,33 @@ class Literal::Property
 		Literal.check(value, @type) { |c| c.fill_receiver(receiver:, method: "#initialize", label: param) }
 	end
 
+	# Code matching `local` against the type inline, so a value that matches
+	# costs no method call of Literal's own.
+	def generate_type_check(buffer, local:, failure:)
+		property = "PROPERTIES[:#{@name.name}]"
+		buffer << "  " << type_match_code(local, property) << " or " << property << "." << failure << "(self, " << local << ")\n"
+	end
+
+	# The commonest types are spelled out, answering as their === would.
+	private def type_match_code(local, property)
+		case @type
+		when Literal::Types::BooleanType
+			"true == #{local} or false == #{local}"
+		when Literal::Types::NilableType
+			"nil === #{local} or #{CORE_TYPES[@type.type] || "#{property}.type.type"} === #{local}"
+		when Literal::Types::ConstraintType
+			constraints = @type.object_constraints
+
+			if constraints.empty? || !@type.property_constraints.empty?
+				"#{property}.type === #{local}"
+			else
+				constraints.each_with_index.map { |constraint, i| "#{CORE_TYPES[constraint] || "#{property}.type.object_constraints[#{i}]"} === #{local}" }.join(" && ")
+			end
+		else
+			"#{CORE_TYPES[@type] || "#{property}.type"} === #{local}"
+		end
+	end
+
 	# attr_reader rather than a def: Ruby and YJIT read the ivar directly
 	# instead of making a method call.
 	def generate_reader_method(buffer = +"")
@@ -192,10 +232,11 @@ class Literal::Property
 			(@writer ? @writer.name : "public") <<
 			" def " <<
 			@name.name <<
-			"=(value)\n" <<
-			"  __property__ = PROPERTIES[:" <<
-			@name.name <<
-			"]\n"
+			"=(value)\n"
+
+		if @coercion || @seal
+			buffer << "  __property__ = PROPERTIES[:" << @name.name << "]\n"
+		end
 
 		if @coercion
 			buffer << "  value = __property__.coerce(value, context: self)\n"
@@ -205,7 +246,7 @@ class Literal::Property
 			buffer << "  value = __property__.apply_seal(value)\n"
 		end
 
-		buffer << "  __property__.check_writer(self, value) unless __property__.type === value\n"
+		generate_type_check(buffer, local: "value", failure: "check_writer")
 
 		if checked
 			# Judged before it is written, against the prospective value standing
@@ -259,7 +300,9 @@ class Literal::Property
 			return buffer
 		end
 
-		buffer << "  " << property_local << " = PROPERTIES[:" << @name.name << "]\n"
+		if @coercion || @seal || default?
+			buffer << "  " << property_local << " = PROPERTIES[:" << @name.name << "]\n"
+		end
 
 		if @kind == :keyword && ruby_keyword?
 			buffer << "  " << local << " = ::Kernel.binding.local_variable_get(:" << @name.name << ")\n"
@@ -279,8 +322,7 @@ class Literal::Property
 			buffer << "  " << local << " = " << property_local << ".apply_seal(" << local << ")\n"
 		end
 
-		# The match is tested inline; check_initializer only runs to raise.
-		buffer << "  " << property_local << ".check_initializer(self, " << local << ") unless " << property_local << ".type === " << local << "\n"
+		generate_type_check(buffer, local:, failure: "check_initializer")
 		buffer << "  @" << @name.name << " = " << local << "\n"
 	end
 end
