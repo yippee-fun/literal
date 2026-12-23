@@ -39,8 +39,24 @@ class Literal::Types::ArrayType
 		Literal::Types::ArrayType.new(new_type)
 	end
 
+	# YJIT compiles a loop in Ruby to much faster code than all?, which calls
+	# === from C. The interpreter is the other way round, so the loop only runs
+	# under YJIT, asked each time because it can be turned on at any point.
+	YJIT_BUILT_IN = !!defined?(::RubyVM::YJIT.enabled?)
+
 	def ===(value)
-		Array === value && value.all?(@type)
+		return false unless Array === value
+		return value.all?(@type) unless YJIT_BUILT_IN && ::RubyVM::YJIT.enabled? && value.instance_of?(::Array)
+
+		type = @type
+
+		i, len = 0, value.size
+		while i < len
+			return false unless type === value[i]
+			i += 1
+		end
+
+		true
 	end
 
 	def literal_supertype_of?(other, context:)

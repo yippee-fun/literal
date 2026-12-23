@@ -464,4 +464,9 @@ class UnionTypeTest < Quickdraw::Test
 
 		assert_equal mismatches, []
 	end
+	test "matching a literal member doesn't materialize a deferred type" do
+		union = _Union(nil, _Deferred { raise "materialized" })
+
+		assert union === nil
+	end
 end

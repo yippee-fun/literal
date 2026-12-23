@@ -95,21 +95,21 @@ class Literal::Set
 	include Enumerable
 
 	def initialize(value, type:)
-		collection_type = Literal::Types._Set(type)
-
-		Literal.check(value, collection_type) do |c|
-			c.fill_receiver(receiver: self, method: "#initialize")
+		unless ::Set === value && value.all?(type)
+			Literal.check(value, Literal::Types::SetType.new(type)) do |c|
+				c.fill_receiver(receiver: self, method: "#initialize")
+			end
 		end
 
 		@__type__ = type
 		@__value__ = ::Set.new(value)
-		@__collection_type__ = collection_type
+		@__collection_type__ = nil
 	end
 
 	def __initialize_without_check__(value, type:, collection_type: nil)
 		@__type__ = type
 		@__value__ = value
-		@__collection_type__ = collection_type || Literal::Types._Set(type)
+		@__collection_type__ = collection_type
 		self
 	end
 
@@ -234,7 +234,7 @@ class Literal::Set
 		end
 
 		unless transform_type && Literal.subtype?(transform_type, @__type__)
-			Literal.check(mapped, @__collection_type__) do |c|
+			Literal.check(mapped, __collection_type__) do |c|
 				c.fill_receiver(receiver: self, method: "#map!")
 			end
 		end
@@ -373,6 +373,15 @@ class Literal::Set
 			type: @__type__,
 			collection_type: @__collection_type__,
 		)
+	end
+
+	# Built on first use, since most collections never need it.
+	private def __collection_type__
+		@__collection_type__ || begin
+			collection_type = Literal::Types::SetType.new(@__type__)
+			@__collection_type__ = collection_type unless frozen?
+			collection_type
+		end
 	end
 
 	private def __check_frozen__
