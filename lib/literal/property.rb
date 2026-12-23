@@ -152,6 +152,14 @@ class Literal::Property
 		RUBY_KEYWORDS[@name] || @name.name
 	end
 
+	# The initializer's spelling of default_value(self).
+	private def default_code
+		case @default
+		when Proc then "__literal_instance_exec__(&PROPERTIES[:#{@name.name}].default)"
+		else "PROPERTIES[:#{@name.name}].default"
+		end
+	end
+
 	def default_value(receiver)
 		case @default
 			when Proc then Literal::INSTANCE_EXEC.bind_call(receiver, &@default)
@@ -267,7 +275,7 @@ class Literal::Property
 
 		if default?
 			buffer << "  if " << ((@kind == :&) ? "nil" : "::Literal::Undefined") << " == " << local << "\n"
-			buffer << "    " << local << " = " << property_local << ".default_value(self)\n"
+			buffer << "    " << local << " = " << default_code << "\n"
 			buffer << "  end\n"
 		end
 

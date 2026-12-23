@@ -3,7 +3,7 @@
 class Literal::Properties::DataSchema < Literal::Properties::Schema
 	def generate_after_initializer(buffer = +"")
 		super
-		buffer << "  ::Literal::FREEZE.bind_call(self)\n"
+		buffer << "  __literal_freeze__\n"
 	end
 
 	# Builds the copy as the initializer would, in property order and against
@@ -17,18 +17,19 @@ class Literal::Properties::DataSchema < Literal::Properties::Schema
 		buffer << "alias_method(:with, :with) if method_defined?(:with, false)\n" \
 			"def with(**changes)\n" \
 			"  return self if changes.empty?\n" \
-			"  shape = ::Literal::CLASS.bind_call(self)\n" \
+			"  shape = __literal_class__\n" \
 			"  changes.each_key do |name|\n" \
 			"    PROPERTIES[name] || ::Kernel.raise(::NameError.new(\"unknown attribute: \#{name.inspect} for \#{shape}\"))\n" \
 			"  end\n" \
 			"  assigned = false\n" \
 			"  shape.__send__(:__literal_constructing__) do\n" \
 			"    copy = shape.allocate\n" \
-			"    ::Literal::INSTANCE_EXEC.bind_call(copy"
+			"    copy.__literal_instance_exec__("
 
 		i = 0
 		while i < n
-			buffer << ", @" << sorted_properties[i].name.name
+			buffer << ", " if i > 0
+			buffer << "@" << sorted_properties[i].name.name
 			i += 1
 		end
 
