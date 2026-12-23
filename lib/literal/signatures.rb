@@ -227,7 +227,7 @@ module Literal::Signatures
 	private def __literal_checker_code__(name, callee, parameters, method, singleton)
 		receiver = singleton ? "nil" : "self"
 		check = lambda do |value, index, label|
-			"::Literal.check(#{value}, TYPES[#{index}]) { |c| c.fill_receiver(receiver: #{receiver}, method: #{method.inspect}, label: #{label.inspect}) }"
+			"(TYPES[#{index}] === #{value} or ::Literal.check(#{value}, TYPES[#{index}]) { |c| c.fill_receiver(receiver: #{receiver}, method: #{method.inspect}, label: #{label.inspect}) })"
 		end
 
 		taken = parameters.map { |_, param| param }

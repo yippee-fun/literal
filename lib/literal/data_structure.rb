@@ -173,8 +173,10 @@ class Literal::DataStructure
 				value = property.apply_seal(value)
 			end
 
-			Literal.check(value, property.type) do |context|
-				context.fill_receiver(receiver: self, method: method_name, label: name.name)
+			unless property.type === value
+				Literal.check(value, property.type) do |context|
+					context.fill_receiver(receiver: self, method: method_name, label: name.name)
+				end
 			end
 
 			value = property.default if property.const?

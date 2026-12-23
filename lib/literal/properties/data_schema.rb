@@ -49,8 +49,8 @@ class Literal::Properties::DataSchema < Literal::Properties::Schema
 			key = ":#{property.name.name}"
 			var = "v#{i}"
 
-			buffer << "  __property__ = PROPERTIES[" << key << "]\n"
 			buffer << "  if changes.key?(" << key << ")\n"
+			buffer << "    __property__ = PROPERTIES[" << key << "]\n"
 			buffer << "    " << var << " = changes[" << key << "]\n"
 
 			# Splats have no sentinel: the initializer always receives a value.
@@ -69,8 +69,8 @@ class Literal::Properties::DataSchema < Literal::Properties::Schema
 			end
 
 			buffer << "  end\n"
-			buffer << "  __property__.check_with(self, " << var << ")\n"
-			buffer << "  @" << property.name.name << " = " << (property.const? ? "__property__.default" : var) << "\n"
+			property.generate_type_check(buffer, local: var, failure: "check_with")
+			buffer << "  @" << property.name.name << " = " << (property.const? ? "PROPERTIES[#{key}].default" : var) << "\n"
 			i += 1
 		end
 
