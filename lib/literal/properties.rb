@@ -34,12 +34,24 @@ module Literal::Properties
 
 	def self.extended(base)
 		super
+		base.include(Literal::Intrinsics)
+		__literal_define_instance_exec__(base)
 		base.include(Literal::Coercions)
 		base.include(DocString)
 		base.include(Literal::Checks::Enforced)
 		base.include(base.__send__(:__literal_extension__))
 		base.__send__(:__literal_watch_first_instance__)
 	end
+
+	# Alongside Literal::Intrinsics, which can't hold it: a BasicObject method
+	# can only be defined in a class. Protected, for Data#with.
+	def self.__literal_define_instance_exec__(base)
+		return unless Class === base
+
+		Literal::DEFINE_METHOD.bind_call(base, :__literal_instance_exec__, ::BasicObject.instance_method(:instance_exec))
+		Literal::PROTECTED.bind_call(base, :__literal_instance_exec__)
+	end
+	private_class_method :__literal_define_instance_exec__
 
 	def inherited(subclass)
 		super
@@ -768,7 +780,7 @@ module Literal::Properties
 				private_constant :PROPERTIES
 
 				def initialize
-					after_initialize if Literal::RESPOND_TO.bind_call(self, :after_initialize, true)
+					after_initialize if __literal_respond_to__(:after_initialize, true)
 				end
 
 				def to_h

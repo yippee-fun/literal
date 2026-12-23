@@ -43,7 +43,7 @@ class Literal::DataStructure
 	def self.from_props(props)
 		__literal_constructing__ do
 			instance = __literal_from_props__(props)
-			Literal::SEND.bind_call(instance, :__literal_run_checks__)
+			Literal::SEND.bind_call(instance, :__literal_run_checks__) unless literal_checks.empty?
 			instance
 		end
 	end
@@ -57,7 +57,7 @@ class Literal::DataStructure
 	# that caller — seals fix a representation once, not once per hop.
 	private_class_method def self.__literal_from_props__(props, seal: true)
 		instance = allocate
-		matched = Literal::SEND.bind_call(instance, :__literal_assign_props__, props, ".from_props", seal:)
+		matched = Literal::SEND.bind_call(instance, :__literal_assign_props__, props, ".from_props", seal)
 
 		if matched < props.size
 			unknown = props.each_key.find { |key| literal_properties[key].nil? }
@@ -101,9 +101,9 @@ class Literal::DataStructure
 			::Kernel.raise TypeError.new("expected a string or symbol, got #{key.class}")
 		end
 
-		shape = Literal::CLASS.bind_call(self)
+		shape = __literal_class__
 		prop = shape.literal_properties[key] || ::Kernel.raise(NameError.new("unknown attribute: #{key.inspect} for #{shape}"))
-		Literal::INSTANCE_VARIABLE_GET.bind_call(self, prop.__ivar__)
+		__literal_ivar_get__(prop.__ivar__)
 	end
 
 	alias to_hash to_h
@@ -136,7 +136,7 @@ class Literal::DataStructure
 			# Seals don't apply here: they belong to construction, and a loaded
 			# object was constructed — and sealed — before it was dumped. The
 			# frozen state recorded at dump is what gets restored.
-			__literal_assign_props__(attributes, "#marshal_load", seal: false)
+			__literal_assign_props__(attributes, "#marshal_load", false)
 
 			Literal::FREEZE.bind_call(self) if was_frozen
 
@@ -154,12 +154,12 @@ class Literal::DataStructure
 	# a property are ignored — for marshalling, they're values for properties
 	# that have since been removed. Returns the number of keys that matched a
 	# property so callers can be stricter.
-	private def __literal_assign_props__(props, method_name, seal: true)
-		shape = Literal::CLASS.bind_call(self)
+	private def __literal_assign_props__(props, method_name, seal)
+		shape = __literal_class__
 		properties = shape.literal_properties
 		matched = 0
 
-		properties.each do |property|
+		properties.snapshot.each do |property|
 			name = property.name
 
 			if props.key?(name)
@@ -179,7 +179,7 @@ class Literal::DataStructure
 
 			value = property.default if property.const?
 
-			Literal::INSTANCE_VARIABLE_SET.bind_call(self, property.__ivar__, value)
+			__literal_ivar_set__(property.__ivar__, value)
 		end
 
 		matched

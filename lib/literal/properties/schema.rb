@@ -93,7 +93,7 @@ class Literal::Properties::Schema
 	end
 
 	def generate_after_initializer(buffer = +"")
-		buffer << "  after_initialize if ::Literal::RESPOND_TO.bind_call(self, :after_initialize, true)\n"
+		buffer << "  after_initialize if __literal_respond_to__(:after_initialize, true)\n"
 	end
 
 	def generate_to_h(buffer = +"")
@@ -114,7 +114,7 @@ class Literal::Properties::Schema
 
 	def generate_hash(buffer = +"")
 		buffer << "alias hash hash\n" \
-			"def hash\n  [::Literal::CLASS.bind_call(self),\n"
+			"def hash\n  [__literal_class__,\n"
 
 		sorted_properties = @sorted_properties
 		i, n = 0, sorted_properties.size
@@ -152,13 +152,13 @@ class Literal::Properties::Schema
 	private def generate_comparison(buffer, operator)
 		buffer << "alias " << operator << " " << operator << "\n" \
 			"def " << operator << "(other)\n"
-		buffer << "  return false unless ::Kernel === other && ::Literal::CLASS.bind_call(self).equal?(::Literal::CLASS.bind_call(other))\n"
+		buffer << "  return false unless ::Literal::Intrinsics === other && __literal_class__.equal?(other.__literal_class__)\n"
 
 		sorted_properties = @sorted_properties
 		i, n = 0, sorted_properties.size
 		while i < n
 			property = sorted_properties[i]
-			buffer << "  " << yield(property, "@#{property.name.name}", "::Literal::INSTANCE_VARIABLE_GET.bind_call(other, :@#{property.name.name})")
+			buffer << "  " << yield(property, "@#{property.name.name}", "other.__literal_ivar_get__(:@#{property.name.name})")
 			buffer << " &&\n  " if i < n - 1
 			i += 1
 		end

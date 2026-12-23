@@ -9,15 +9,17 @@ module Literal::Checks::Enforced
 	# out of storage rather than through readers, which a shape need not declare
 	# at all.
 	private def __literal_run_checks__(only = nil, written = nil)
+		shape = __literal_class__
+		return if shape.literal_checks.empty?
+
 		errors = Literal::Checks::Collector.new
-		shape = Literal::CLASS.bind_call(self)
 		properties = shape.literal_properties
 
 		Literal::Checks::Checker.run_checks(shape, errors, only:) do |name|
 			if name == only
 				written
 			else
-				Literal::INSTANCE_VARIABLE_GET.bind_call(self, properties[name].__ivar__)
+				__literal_ivar_get__(properties[name].__ivar__)
 			end
 		end
 
