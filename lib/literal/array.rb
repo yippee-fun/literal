@@ -99,21 +99,21 @@ class Literal::Array
 	include Enumerable
 
 	def initialize(value, type:)
-		collection_type = Literal::Types._Array(type)
-
-		Literal.check(value, collection_type) do |c|
-			c.fill_receiver(receiver: self, method: "#initialize")
+		unless ::Array === value && value.all?(type)
+			Literal.check(value, Literal::Types::ArrayType.new(type)) do |c|
+				c.fill_receiver(receiver: self, method: "#initialize")
+			end
 		end
 
 		@__type__ = type
 		@__value__ = ::Array.new(value)
-		@__collection_type__ = collection_type
+		@__collection_type__ = nil
 	end
 
 	def __initialize_without_check__(value, type:, collection_type: nil)
 		@__type__ = type
 		@__value__ = value
-		@__collection_type__ = collection_type || Literal::Types._Array(type)
+		@__collection_type__ = collection_type
 		self
 	end
 
@@ -142,8 +142,10 @@ class Literal::Array
 	def <<(value)
 		__check_frozen__
 
-		Literal.check(value, @__type__) do |c|
-			c.fill_receiver(receiver: self, method: "#<<")
+		unless @__type__ === value
+			Literal.check(value, @__type__) do |c|
+				c.fill_receiver(receiver: self, method: "#<<")
+			end
 		end
 
 		@__value__ << value
@@ -404,7 +406,7 @@ class Literal::Array
 		mapped = @__value__.map(&block)
 
 		unless transform_type && Literal.subtype?(transform_type, @__type__)
-			Literal.check(mapped, @__collection_type__) do |c|
+			Literal.check(mapped, __collection_type__) do |c|
 				c.fill_receiver(receiver: self, method: "#map!")
 			end
 		end
@@ -850,13 +852,22 @@ class Literal::Array
 
 			other.__value__
 		when ::Array
-			Literal.check(other, @__collection_type__) do |c|
+			Literal.check(other, __collection_type__) do |c|
 				c.fill_receiver(receiver: self, method:)
 			end
 
 			other
 		else
 			raise ArgumentError.new("Cannot perform `#{method}` between a Literal::Array and #{other.class.inspect}.")
+		end
+	end
+
+	# Built on first use, since most collections never need it.
+	private def __collection_type__
+		@__collection_type__ || begin
+			collection_type = Literal::Types::ArrayType.new(@__type__)
+			@__collection_type__ = collection_type unless frozen?
+			collection_type
 		end
 	end
 
@@ -867,7 +878,7 @@ class Literal::Array
 	private def __splice_elements__(value)
 		elements = ::Array.try_convert(value) || [value]
 
-		Literal.check(elements, @__collection_type__) do |c|
+		Literal.check(elements, __collection_type__) do |c|
 			c.fill_receiver(receiver: self, method: "#[]=")
 		end
 

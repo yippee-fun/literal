@@ -49,6 +49,9 @@ class Literal::Types::UnionType
 		@primitive_list = primitives.to_a.freeze
 		@hash = literal_hash(Literal::Types::UnionType, @types, @primitive_list)
 		@guarded = Literal::Types::UnionType.reaches_opaque_match?(types)
+		# Plain modules run no code to match, so they can be tried before the
+		# primitives. A deferred type can't: matching it materializes it.
+		@modules_first = !@guarded && types.all? { |type| Module === type }
 		# Only an instance of a primitive's class can be eql? to it — any String,
 		# Array or Hash to one of those, whatever their subclasses — or else a
 		# delegator, which forwards eql? and hash to the object it wraps.
@@ -128,8 +131,24 @@ class Literal::Types::UnionType
 		"_Union(#{to_a.map(&:inspect).join(', ')})"
 	end
 
+	# The loops are written out here, because this is hot and each method it
+	# would call costs more than the matching.
 	def ===(value)
-		return true if primitive_match?(value)
+		return primitives_first_match?(value) unless @modules_first
+
+		types = @types
+
+		i, len = 0, types.size
+		while i < len
+			return true if types[i] === value
+			i += 1
+		end
+
+		!@primitive_list.empty? && primitive_match?(value)
+	end
+
+	private def primitives_first_match?(value)
+		return true if !@primitive_list.empty? && primitive_match?(value)
 
 		if @guarded
 			Literal.with_match_guard(self, value) { type_match?(value) }
@@ -269,7 +288,17 @@ class Literal::Types::UnionType
 	end
 
 	private def primitive_match?(value)
-		primitive_member?(value) || !equal_primitive_index(value).nil?
+		return true if primitive_member?(value)
+
+		primitives = @primitive_list
+
+		i, len = 0, primitives.size
+		while i < len
+			return true if primitives[i] == value
+			i += 1
+		end
+
+		false
 	end
 
 	# The Set lookup hashes the value, which walks everything inside a struct

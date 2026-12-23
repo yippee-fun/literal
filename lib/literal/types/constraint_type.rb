@@ -7,6 +7,14 @@ class Literal::Types::ConstraintType
 	def initialize(object_constraints, property_constraints)
 		@object_constraints = Literal::Freezing.frozen_member(object_constraints)
 		@property_constraints = Literal::Freezing.frozen_member(property_constraints)
+		@property_list = @property_constraints.map(&:freeze).freeze
+		# A class narrowed by one more constraint, as in _Integer(0..), is common
+		# enough to match without the loop.
+		@pair = @object_constraints.size == 2 && @property_list.empty?
+		@first, @second = @object_constraints
+		# And one constrained by one property, as in _String(length: 1..).
+		@single = @object_constraints.size == 1 && @property_list.size == 1
+		@property_name, @property_type = @property_list.first
 		@hash = literal_hash(Literal::Types::ConstraintType, @object_constraints, @property_constraints)
 		freeze
 	end
@@ -39,6 +47,11 @@ class Literal::Types::ConstraintType
 	end
 
 	def ===(value)
+		# Two call sites, so each caches the one === it calls; in a loop they
+		# share a site, and every call misses.
+		return !!(@first === value && @second === value) if @pair
+		return @first === value && property_match?(@property_name, @property_type, value) if @single
+
 		object_constraints = @object_constraints
 
 		i, len = 0, object_constraints.size
@@ -47,19 +60,26 @@ class Literal::Types::ConstraintType
 			i += 1
 		end
 
-		result = true
+		properties = @property_list
 
-		@property_constraints.each do |a, t|
-			# We intentionally don’t return or break early here becuase both trigger an allocation.
-			next unless result
+		i, len = 0, properties.size
+		while i < len
+			name, type = properties[i]
+			return false unless property_match?(name, type, value)
 
-			result = false unless t === value.public_send(a)
-		rescue NoMethodError => e
-			raise unless e.name == a && e.receiver == value
-			return false
+			i += 1
 		end
 
-		result
+		true
+	end
+
+	# Apart from ===, and with no `return`: on Ruby 4.1, one inside a method with
+	# a rescue clause allocates.
+	private def property_match?(name, type, value)
+		!!(type === value.public_send(name))
+	rescue NoMethodError => e
+		raise unless e.name == name && e.receiver == value
+		false
 	end
 
 	def literal_supertype_of?(other, context:)

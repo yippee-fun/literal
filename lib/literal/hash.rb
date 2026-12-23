@@ -105,23 +105,26 @@ class Literal::Hash
 	include Enumerable
 
 	def initialize(value, key_type:, value_type:)
-		collection_type = Literal::Types._Hash(key_type, value_type)
+		# Hash#all? would allocate an array for every pair.
+		matched = ::Hash === value && __all_match__(value, key_type, value_type)
 
-		Literal.check(value, collection_type) do |c|
-			c.fill_receiver(receiver: self, method: "#initialize")
+		unless matched
+			Literal.check(value, Literal::Types::HashType.new(key_type, value_type)) do |c|
+				c.fill_receiver(receiver: self, method: "#initialize")
+			end
 		end
 
 		@__key_type__ = key_type
 		@__value_type__ = value_type
 		@__value__ = {}.update(value)
-		@__collection_type__ = collection_type
+		@__collection_type__ = nil
 	end
 
 	def __initialize_without_check__(value, key_type:, value_type:, collection_type: nil)
 		@__key_type__ = key_type
 		@__value_type__ = value_type
 		@__value__ = value
-		@__collection_type__ = collection_type || Literal::Types._Hash(key_type, value_type)
+		@__collection_type__ = collection_type
 		self
 	end
 
@@ -272,7 +275,7 @@ class Literal::Hash
 
 		# The operands are checked, but a conflict block can resolve to anything.
 		if block
-			Literal.check(merged, @__collection_type__) do |c|
+			Literal.check(merged, __collection_type__) do |c|
 				c.fill_receiver(receiver: self, method: "#merge")
 			end
 		end
@@ -287,7 +290,7 @@ class Literal::Hash
 		if block
 			merged = @__value__.merge(*values, &block)
 
-			Literal.check(merged, @__collection_type__) do |c|
+			Literal.check(merged, __collection_type__) do |c|
 				c.fill_receiver(receiver: self, method: "#merge!")
 			end
 
@@ -445,6 +448,20 @@ class Literal::Hash
 		)
 	end
 
+	# Built on first use, since most collections never need it.
+	private def __collection_type__
+		@__collection_type__ || begin
+			collection_type = Literal::Types::HashType.new(@__key_type__, @__value_type__)
+			@__collection_type__ = collection_type unless frozen?
+			collection_type
+		end
+	end
+
+	private def __all_match__(value, key_type, value_type)
+		value.each { |k, v| return false unless key_type === k && value_type === v }
+		true
+	end
+
 	private def __check_frozen__
 		raise FrozenError.new("can't modify frozen #{self.class}: #{inspect}", receiver: self) if frozen?
 	end
@@ -466,7 +483,7 @@ class Literal::Hash
 
 			other.__value__
 		when ::Hash
-			Literal.check(other, @__collection_type__) do |c|
+			Literal.check(other, __collection_type__) do |c|
 				c.fill_receiver(receiver: self, method:)
 			end
 
