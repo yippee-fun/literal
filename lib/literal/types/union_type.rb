@@ -274,15 +274,17 @@ class Literal::Types::UnionType
 
 	# The Set lookup hashes the value, which walks everything inside a struct
 	# or an array, so it's skipped for values that can't be eql? to a primitive.
+	# No `return` in here: on Ruby 4.1, one inside a method with a rescue clause
+	# allocates.
 	private def primitive_member?(value)
 		classes = @member_classes
 		i, len = 0, classes.size
 		while i < len
-			return @primitives.include?(value) if classes[i] === value
+			break if classes[i] === value
 			i += 1
 		end
 
-		false
+		i < len && @primitives.include?(value)
 	rescue
 		false
 	end
